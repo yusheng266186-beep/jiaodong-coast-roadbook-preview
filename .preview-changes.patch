@@ -1,0 +1,1384 @@
+diff --git a/README.md b/README.md
+index 60dd36d..91e7b5f 100644
+--- a/README.md
++++ b/README.md
+@@ -1,12 +1,12 @@
+ # 沿着胶东海岸
+ 
+-[**在线打开旅游攻略**](https://yusheng266186-beep.github.io/jiaodong-coast-roadbook/)
++[**在线打开旅游攻略**](https://yusheng266186-beep.github.io/jiaodong-coast-roadbook-preview/)
+ 
+ 从自贡往返青岛、威海和烟台的旅行路书，供 5–6 人同行。八天七晚为主线，也可在刘公岛行程之后多留威海一晚，走九天八晚。
+ 
+ ## 打开网页
+ 
+-下载仓库后，双击 [离线网页](dist/index.html)。行程、地点图集、食单和准备工具随单个 HTML 保存。地图导航、票务和实拍出处链接在联网时可打开。
++下载仓库后，双击 [离线网页](dist/index.html)。行程、地点图集、食单和准备工具随单个 HTML 保存。影像署名集中在页尾。需要实际导航和购票时，可以使用行程中的对应入口。
+ 
+ ## 编辑与重建
+ 
+diff --git a/source/folio/app.js b/source/folio/app.js
+index 01f6e0c..6b36f84 100644
+--- a/source/folio/app.js
++++ b/source/folio/app.js
+@@ -4,8 +4,7 @@
+   const route = data.routes[0];
+   const storageKey = "travel-roadbook.v1." + data.trip.id;
+   const mast = document.querySelector(".mast");
+-  const cover = document.querySelector(".cover-spread");
+-  const phoneLayout = matchMedia("(max-width: 700px)");
++  const readingLocation = document.getElementById("reading-location");
+   const dayPages = Array.from(document.querySelectorAll("[data-day-page]"));
+   const dayRail = document.querySelector(".day-nav");
+   const dayTabs = Array.from(document.querySelectorAll("[data-day-select]"));
+@@ -36,6 +35,7 @@
+   ));
+   const placeFrame = placeViewerPicture.querySelector(".place-media-frame");
+   const placeImage = placeFrame.querySelector("img");
++  const placePhotoOpen = document.getElementById("place-photo-open");
+   const photoPosition = document.getElementById("place-photo-position");
+   const photoCaption = document.getElementById("place-photo-caption");
+   const photoCredit = document.getElementById("place-photo-credit");
+@@ -60,7 +60,8 @@
+   const returnAnchor = `field-${route.id}--event-${route.return_item_id}`;
+   const scheduleID = (number) => `route-${route.id}--day-${number}`;
+   const routeBack = document.getElementById("route-back");
+-  const sectionNames = {home:"封面", routes:"行程", places:"地点", food:"食单", "travel-tools":"行前准备", [returnAnchor]:"返程"};
++  const sectionNames = {home:"封面", routes:"行程", places:"地点", scenes:"沿途四景", food:"食单", "travel-tools":"行前准备", [returnAnchor]:"返程"};
++  const dockTones = {home:"water",routes:"brick",places:"pine",scenes:"pine",food:"sand","travel-tools":"pine",[returnAnchor]:"night"};
+ 
+   const lookupAnchor = "place-lookup";
+   const entryFocus = new Map();
+@@ -76,6 +77,7 @@
+   let gallery = [];
+   let photoIndex = 0;
+   let photoGesture;
++  let lastPlaceSwipe = -Infinity;
+   const copyTimers = new WeakMap();
+ 
+   function keyFor(text) {
+@@ -156,6 +158,7 @@
+   }
+ 
+   function renderPlaces() {
++    syncDateMenu();
+     const query = keyFor(placeQuery.value.trim());
+     const byDate = placeDay.value !== "all";
+     const filtered = Boolean(query) || byDate || placeKind !== "all";
+@@ -246,8 +249,7 @@
+     placeImage.alt = photo.caption;
+     photoPosition.textContent = `第 ${photoIndex + 1} 张，共 ${gallery.length} 张`;
+     photoCaption.textContent = photo.caption + " · 据实拍绘制";
+-    photoCredit.href = photo.reference;
+-    photoCredit.textContent = photo.credit || "查看实拍来源";
++    photoCredit.textContent = photo.credit || "地点影像";
+     photoSteps[0].disabled = photoIndex === 0;
+     photoSteps[1].disabled = photoIndex === gallery.length - 1;
+     for (const [index, button] of Array.from(filmstrip.children).entries()) {
+@@ -299,7 +301,7 @@
+   }
+ 
+   function measureBars() {
+-    root.style.setProperty("--mast-height", mast.offsetHeight + "px");
++    root.style.setProperty("--mast-height", Math.round(mast.getBoundingClientRect().bottom) + "px");
+     root.style.setProperty("--day-rail-height", dayRail.offsetHeight + "px");
+     revealDay();
+   }
+@@ -338,7 +340,6 @@
+   function trackReading() {
+     readingFrame = 0;
+     const mastBottom = mast.getBoundingClientRect().bottom;
+-    root.classList.toggle("phone-cover", phoneLayout.matches && cover.getBoundingClientRect().bottom > mastBottom + 16);
+     if (placeViewer.open) return;
+     const line = mastBottom + 28;
+     let section = "home";
+@@ -347,6 +348,8 @@
+     }
+     if (activeView !== section) {
+       activeView = section;
++      readingLocation.textContent = section === "home" ? "" : sectionNames[section];
++      mast.dataset.tone = dockTones[section];
+       for (const link of navLinks) {
+         if (link.dataset.guideTab === section) link.setAttribute("aria-current", "location");
+         else link.removeAttribute("aria-current");
+@@ -367,6 +370,10 @@
+     if (section !== "routes") return;
+     const current = dayPages.findLast(page => page.getBoundingClientRect().top <= dayLine);
+     const day = Number(current?.dataset.dayPage || 1);
++    const dayLabel = "第 " + day + " 天";
++    if (readingLocation.textContent !== dayLabel) readingLocation.textContent = dayLabel;
++    const tone = day <= 3 ? "brick" : day <= 5 ? "pine" : "sand";
++    if (mast.dataset.tone !== tone) mast.dataset.tone = tone;
+     if (activeDay === day) return;
+     activeDay = day;
+     for (const tab of dayTabs) {
+@@ -517,10 +524,99 @@
+     return true;
+   }
+ 
++
++  function prepareDateMenu() {
++    const trigger = document.createElement("button");
++    trigger.type = "button";
++    trigger.className = "date-menu-trigger";
++    trigger.setAttribute("aria-controls","place-date-menu");
++    trigger.setAttribute("aria-haspopup","listbox");
++    const menu = document.createElement("div");
++    menu.id = "place-date-menu";
++    menu.className = "date-menu";
++    menu.setAttribute("role","listbox");
++    menu.setAttribute("aria-label","按天查看");
++    const options = [...placeDay.options].map(option => {
++      const button = document.createElement("button");
++      button.type = "button";
++      button.dataset.value = option.value;
++      button.textContent = option.textContent;
++      button.setAttribute("role","option");
++      return button;
++    });
++    menu.append(...options);
++    document.body.append(menu);
++    placeDay.after(trigger);
++    placeDay.hidden = true;
++
++    function sync() {
++      trigger.textContent = placeDay.selectedOptions[0]?.textContent || "全程地点";
++      trigger.setAttribute("aria-label","按天查看，" + trigger.textContent);
++      for (const option of options) option.setAttribute("aria-selected",String(option.dataset.value === placeDay.value));
++    }
++
++    function dismiss(restore = false) {
++      menu.hidden = true;
++      trigger.setAttribute("aria-expanded","false");
++      if (restore) trigger.focus({preventScroll:true});
++    }
++
++    function position() {
++      const box = trigger.getBoundingClientRect();
++      if (!box.width || box.bottom <= mast.getBoundingClientRect().bottom || box.top >= innerHeight) {
++        dismiss();
++        return;
++      }
++      const width = Math.min(innerWidth - 16,Math.max(168,box.width));
++      menu.style.width = width + "px";
++      menu.style.left = Math.min(innerWidth-width-8,Math.max(8,box.left)) + "px";
++      const top = innerHeight-box.bottom > menu.offsetHeight+8 ? box.bottom+6 : Math.max(lineBottom(),box.top-menu.offsetHeight-6);
++      menu.style.top = top + "px";
++    }
++
++    function lineBottom() { return mast.getBoundingClientRect().bottom + 5; }
++    dismiss();
++    sync();
++    trigger.addEventListener("click",() => {
++      if (!menu.hidden) { dismiss(true); return; }
++      menu.hidden = false;
++      trigger.setAttribute("aria-expanded","true");
++      position();
++      if (!menu.hidden) options.find(option => option.dataset.value === placeDay.value)?.focus({preventScroll:true});
++    });
++    menu.addEventListener("click",event => {
++      const button = event.target.closest("[role=option]");
++      if (!button) return;
++      placeDay.value = button.dataset.value;
++      placeDay.dispatchEvent(new Event("change",{bubbles:true}));
++      dismiss(true);
++    });
++    menu.addEventListener("keydown",event => {
++      if (event.key === "Escape" || event.key === "Tab") {
++        if (event.key === "Escape") event.preventDefault();
++        dismiss(true);
++        return;
++      }
++      const index = options.indexOf(document.activeElement);
++      const which = {ArrowDown:index+1,ArrowUp:index-1,Home:0,End:options.length-1}[event.key];
++      if (which === undefined) return;
++      event.preventDefault();
++      options[(which+options.length)%options.length]?.focus();
++    });
++    addEventListener("scroll",() => { if (!menu.hidden) position(); },{passive:true});
++    addEventListener("resize",() => { if (!menu.hidden) dismiss(); },{passive:true});
++    document.addEventListener("pointerdown",event => {
++      if (!menu.contains(event.target) && !trigger.contains(event.target)) dismiss();
++    },{passive:true});
++    return sync;
++  }
++
++  const syncDateMenu = prepareDateMenu();
++
++
+   root.classList.add("enhanced");
+   history.scrollRestoration = "manual";
+   routeBack.addEventListener("click", () => history.back());
+-  if (readStorage(storageKey + ".motion") === "reduced") root.dataset.motion = "reduced";
+   measureBars();
+   if (typeof ResizeObserver !== "undefined") {
+     const bars = new ResizeObserver(measureBars);
+@@ -593,10 +689,18 @@
+     if (photoGesture?.id !== event.pointerId) return;
+     const dx = event.clientX - photoGesture.x;
+     const dy = event.clientY - photoGesture.y;
+-    if (gallery.length > 1 && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.5) showPlacePhoto(photoIndex + (dx < 0 ? 1 : -1));
++    if (gallery.length > 1 && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.5) {
++      lastPlaceSwipe = performance.now();
++      showPlacePhoto(photoIndex + (dx < 0 ? 1 : -1));
++    }
+     photoGesture = null;
+   });
+   placeFrame.addEventListener("pointercancel", () => { photoGesture = null; });
++  placePhotoOpen.addEventListener("click",event => {
++    if (event.detail && performance.now() - lastPlaceSwipe < 420) return;
++    const photos = gallery.map(photo => ({src:photoSource(photo),title:photo.caption,alt:photo.caption,credit:photo.credit}));
++    window.dispatchEvent(new CustomEvent("roadbook:open-images",{detail:{photos,index:photoIndex,opener:placePhotoOpen}}));
++  });
+   placeViewer.addEventListener("cancel", (event) => {
+     event.preventDefault();
+     dismissPlace();
+diff --git a/source/folio/atlas.css b/source/folio/atlas.css
+index c77cdbb..18d4a07 100644
+--- a/source/folio/atlas.css
++++ b/source/folio/atlas.css
+@@ -400,12 +400,12 @@
+   .coast-chart figcaption,.atlas-page figcaption { font-size: .71rem; }
+   .atlas-caption h4 { font-size: 1.51rem; }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) .coast-pin::before { transition: transform 180ms var(--ease); }
+-  :root:not([data-motion="reduced"]) .image-opener span {
++@media screen {
++  .coast-pin::before { transition: transform 180ms var(--ease); }
++  .image-opener span {
+     transition: background-color 145ms var(--ease), color 145ms var(--ease), transform 145ms var(--ease);
+   }
+-  :root.enhanced:not([data-motion="reduced"]) .atlas-page:not([hidden]) .art-image {
++  :root.enhanced .atlas-page:not([hidden]) .art-image {
+     animation: plate-arrival 210ms var(--ease) both;
+   }
+ }
+diff --git a/source/folio/atlas.js b/source/folio/atlas.js
+index 52ffee0..b3f0948 100644
+--- a/source/folio/atlas.js
++++ b/source/folio/atlas.js
+@@ -17,9 +17,9 @@
+     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+     const project = ([lon, lat]) => [(lon - west) / (east - west) * width, (north - lat) / (north - south) * height];
+     const sea = ctx.createLinearGradient(0, 0, width, height);
+-    sea.addColorStop(0, "#e0ebe4");
+-    sea.addColorStop(.65, "#c4dad5");
+-    sea.addColorStop(1, "#bbd3d0");
++    sea.addColorStop(0, "#e6eee2");
++    sea.addColorStop(.65, "#b3cfca");
++    sea.addColorStop(1, "#8db4b4");
+     ctx.fillStyle = sea;
+     ctx.fillRect(0, 0, width, height);
+ 
+@@ -29,7 +29,11 @@
+       for (const point of ring.slice(1)) ctx.lineTo(...project(point));
+       ctx.closePath();
+     }
+-    ctx.fillStyle = "#eee3c6";
++    const land = ctx.createLinearGradient(width*.18,0,width*.82,height);
++    land.addColorStop(0,"#f3e7cf");
++    land.addColorStop(.52,"#eddec1");
++    land.addColorStop(1,"#dcd3b1");
++    ctx.fillStyle = land;
+     ctx.fill("evenodd");
+     ctx.strokeStyle = "#678f82";
+     ctx.lineWidth = .85;
+@@ -45,20 +49,20 @@
+       ctx.lineTo(...project([east, lat]));
+     }
+     ctx.lineWidth = .55;
+-    ctx.strokeStyle = "#456b5c38";
++    ctx.strokeStyle = "#456b5c24";
+     ctx.stroke();
+ 
+     const active = board.querySelector("[aria-current]")?.dataset.stop;
+     const pinPoint = (key) => [pins.get(key).dataset.x / 100 * width, pins.get(key).dataset.y / 100 * height];
+     ctx.lineCap = "round";
+     for (const [from, to] of legs) {
+-      const emphasized = active === to;
++      const emphasized = active === to || active === "qingdao" && from === "qingdao";
+       ctx.beginPath();
+       ctx.moveTo(...pinPoint(from));
+       ctx.lineTo(...pinPoint(to));
+       ctx.setLineDash(to === "penglai" ? [2, 4] : [5, 4]);
+       ctx.strokeStyle = emphasized ? "#a4412e" : "#46695c";
+-      ctx.lineWidth = emphasized ? 2.3 : 1.35;
++      ctx.lineWidth = emphasized ? 2.4 : 1.25;
+       ctx.stroke();
+     }
+   }
+@@ -140,15 +144,14 @@
+   for (const button of sceneButtons) {
+     button.addEventListener("click", () => {
+       const next = Math.min(scenes.length - 1, Math.max(0, currentScene + Number(button.dataset.sceneStep)));
+-      const reduced = document.documentElement.dataset.motion === "reduced"
+-        || matchMedia("(prefers-reduced-motion: reduce)").matches;
+-      track.scrollTo({left: sceneOffset(scenes[next]), behavior: reduced ? "instant" : "smooth"});
++      track.scrollTo({left:sceneOffset(scenes[next]),behavior:"smooth"});
+     });
+   }
+   track.addEventListener("scroll", syncSceneTrack, {passive:true});
+   if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncSceneTrack).observe(track);
+   syncSceneTrack();
+ 
++
+   const viewer = document.getElementById("image-viewer");
+   if (typeof viewer.showModal !== "function") return;
+   const sheet = viewer.querySelector(".viewer-picture");
+@@ -157,72 +160,155 @@
+   const count = document.getElementById("viewer-count");
+   const source = document.getElementById("viewer-source");
+   const close = viewer.querySelector(".viewer-close");
+-  const frames = Array.from(document.querySelectorAll("figure[data-art]"));
+-  const buttons = Array.from(viewer.querySelectorAll("[data-viewer-step]"));
++  const mode = viewer.querySelector(".viewer-mode");
++  const detail = viewer.querySelector(".viewer-detail");
++  const phone = matchMedia("(any-pointer:coarse) and (max-width:700px), (any-pointer:coarse) and (max-height:500px)");
++  const frames = [...document.querySelectorAll("figure[data-art]")];
++  const artByKey = new Map(frames.map(frame => [frame.dataset.art,frame]));
++  const buttons = [...viewer.querySelectorAll("[data-viewer-step]")];
+   let group = [];
+   let index = 0;
+   let opener;
+   let gesture;
++  let imageRevision = 0;
++
++  function setScale(actual) {
++    viewer.dataset.scale = actual ? "actual" : "fit";
++    detail.textContent = actual ? "适应屏幕" : "原尺寸";
++    detail.setAttribute("aria-pressed",String(actual));
++    sheet.tabIndex = actual ? 0 : -1;
++    sheet.scrollLeft = actual ? (sheet.scrollWidth-sheet.clientWidth)/2 : 0;
++    sheet.scrollTop = actual ? (sheet.scrollHeight-sheet.clientHeight)/2 : 0;
++    updateTools();
++  }
++
++  function updateTools() {
++    const wide = viewer.dataset.view === "wide";
++    const actual = viewer.dataset.scale === "actual";
++    mode.textContent = phone.matches ? (wide ? "返回预览" : "横屏看图") : (actual ? "适应屏幕" : "原尺寸");
++    mode.setAttribute("aria-pressed",String(phone.matches ? wide : actual));
++    detail.hidden = !wide;
++  }
+ 
+   function show(next) {
+-    index = Math.max(0, Math.min(next, group.length - 1));
+-    const frame = group[index];
+-    const art = frame.querySelector("img");
+-    title.textContent = frame.dataset.artTitle;
+-    count.textContent = index + 1 + " / " + group.length;
++    const selected = Math.max(0,Math.min(next,group.length - 1));
++    if (!group[selected]) return;
++    index = selected;
++    const {title:label,credit,alt,src} = group[index];
++    title.textContent = label;
++    count.textContent = index+1 + " / " + group.length;
+     buttons[0].disabled = index === 0;
+-    buttons[1].disabled = index === group.length - 1;
+-    count.parentElement.hidden = group.length === 1;
+-    const credit = frame.querySelector(".image-source");
+-    source.href = credit.href;
+-    source.textContent = credit.textContent;
+-    picture.alt = art.alt;
+-    picture.src = art.currentSrc || art.src;
++    buttons[1].disabled = index === group.length-1;
++    count.parentElement.hidden = group.length < 2;
++    source.textContent = credit || "";
++    source.hidden = !credit;
++    picture.alt = alt || label;
++    picture.src = src;
++    const revision = ++imageRevision;
++    picture.decode().then(() => {
++      if (revision !== imageRevision || !viewer.open) return;
++      setScale(viewer.dataset.scale === "actual");
++      picture.animate?.([{opacity:.62},{opacity:1}],{duration:260,easing:"cubic-bezier(.22,.68,.23,1)"});
++    }).catch(() => {});
+   }
+ 
+-  function open(frame, control) {
++  function toPhoto(frame) {
++    const art = frame.querySelector("img");
++    return {src:art.currentSrc || art.src,title:frame.dataset.artTitle,alt:art.alt,credit:frame.querySelector(".image-source")?.textContent};
++  }
++
++  function open(photos, start, control) {
++    if (viewer.open || !photos.length) return;
++    group = photos;
+     opener = control;
+-    const film = frame.closest("[data-film]");
+-    group = film ? Array.from(film.querySelectorAll("figure[data-art]")) : [frame];
+-    show(group.indexOf(frame));
++    viewer.dataset.view = "preview";
+     viewer.showModal();
+-    close.focus();
++    setScale(false);
++    show(start);
++    close.focus({preventScroll:true});
+   }
+ 
+   for (const frame of frames) {
+     const button = frame.querySelector(".image-opener");
+     button.hidden = false;
+-    button.addEventListener("click", () => open(frame, button));
++    button.addEventListener("click",() => {
++      const film = frame.closest("[data-film]");
++      const collection = film ? [...film.querySelectorAll("figure[data-art]")] : [frame];
++      open(collection.map(toPhoto),collection.indexOf(frame),button);
++    });
+   }
+-  close.addEventListener("click", () => viewer.close());
+-  viewer.addEventListener("close", () => {
++  for (const button of document.querySelectorAll("[data-art-open]")) {
++    const frame = artByKey.get(button.dataset.artOpen);
++    if (!frame) continue;
++    button.hidden = false;
++    button.addEventListener("click",() => open([toPhoto(frame)],0,button));
++  }
++  window.addEventListener("roadbook:open-images",event => {
++    const {photos,index,opener} = event.detail;
++    open(photos,index,opener);
++  });
++  mode.addEventListener("click",() => {
++    if (phone.matches) {
++      viewer.dataset.view = viewer.dataset.view === "wide" ? "preview" : "wide";
++      setScale(false);
++    } else setScale(viewer.dataset.scale !== "actual");
++  });
++  detail.addEventListener("click",() => setScale(viewer.dataset.scale !== "actual"));
++  phone.addEventListener("change",updateTools);
++  close.addEventListener("click",() => viewer.close());
++  viewer.addEventListener("close",() => {
+     gesture = null;
++    viewer.dataset.view = "preview";
++    viewer.dataset.scale = "fit";
+     opener?.focus({preventScroll:true});
+   });
+-  viewer.addEventListener("click", (event) => {
++  viewer.addEventListener("click",event => {
+     if (event.target === viewer) {
+-      const rect = viewer.getBoundingClientRect();
+-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) viewer.close();
++      const box = viewer.getBoundingClientRect();
++      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) viewer.close();
+     }
+     const step = event.target.closest("[data-viewer-step]");
+     if (step) show(index + Number(step.dataset.viewerStep));
+   });
+-  viewer.addEventListener("keydown", (event) => {
++  viewer.addEventListener("keydown",event => {
+     if (event.altKey || event.metaKey || event.ctrlKey) return;
+-    const direction = {ArrowLeft:-1,ArrowRight:1}[event.key];
+-    if (!direction) return;
+-    event.preventDefault();
+-    show(index + direction);
++    const map = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
++    const move = map[event.key];
++    if (!move) return;
++    if (viewer.dataset.scale === "actual" && document.activeElement === sheet) {
++      event.preventDefault();
++      sheet.scrollBy({left:move[0]*80,top:move[1]*80,behavior:"instant"});
++    } else if (move[0] && group.length > 1) {
++      event.preventDefault();
++      show(index+move[0]);
++    }
+   });
+-  sheet.addEventListener("pointerdown", (event) => {
+-    if (event.pointerType === "touch" && event.isPrimary) gesture = {id:event.pointerId, x:event.clientX, y:event.clientY};
++
++  function point(event) {
++    const turned = viewer.dataset.view === "wide" && matchMedia("(orientation:portrait)").matches;
++    return turned ? [event.clientY,-event.clientX] : [event.clientX,event.clientY];
++  }
++  sheet.addEventListener("pointerdown",event => {
++    if (!event.isPrimary || event.button !== 0) return;
++    const pan = viewer.dataset.scale === "actual";
++    if (!pan && event.pointerType !== "touch") return;
++    const [x,y] = point(event);
++    gesture = {id:event.pointerId,x,y,pan,left:sheet.scrollLeft,top:sheet.scrollTop};
++    if (pan || viewer.dataset.view === "wide") sheet.setPointerCapture(event.pointerId);
+   });
+-  sheet.addEventListener("pointerup", (event) => {
++  sheet.addEventListener("pointermove",event => {
++    if (gesture?.id !== event.pointerId || !gesture.pan) return;
++    const [x,y] = point(event);
++    sheet.scrollLeft = gesture.left + gesture.x - x;
++    sheet.scrollTop = gesture.top + gesture.y - y;
++  });
++  sheet.addEventListener("pointerup",event => {
+     if (gesture?.id !== event.pointerId) return;
+-    const distance = event.clientX - gesture.x;
+-    const height = Math.abs(event.clientY - gesture.y);
++    const [x,y] = point(event);
++    const distance = x-gesture.x;
++    if (!gesture.pan && Math.abs(distance)>42 && Math.abs(distance)>Math.abs(y-gesture.y)*1.5) show(index + (distance<0 ? 1 : -1));
+     gesture = null;
+-    if (Math.abs(distance) > 46 && Math.abs(distance) > height * 1.5) show(index + (distance < 0 ? 1 : -1));
+   });
+-  sheet.addEventListener("pointercancel", () => { gesture = null; });
++  sheet.addEventListener("pointercancel",() => { gesture=null; });
+ })();
++
+diff --git a/source/folio/directory.css b/source/folio/directory.css
+index 1fb9555..759f02a 100644
+--- a/source/folio/directory.css
++++ b/source/folio/directory.css
+@@ -141,9 +141,9 @@
+   .sight-group > header { margin-bottom: .74rem; }
+   .sight-group header p { font-size: .93rem; }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) :is(.sight-picture img,.city-view img) { transition: transform 200ms var(--ease); }
+-  :root:not([data-motion="reduced"]) :is(.sight-card,.city-view):is(:hover,:focus-visible) img { transform: scale(1.026); }
++@media screen {
++  :is(.sight-picture img,.city-view img) { transition: transform 200ms var(--ease); }
++  :is(.sight-card,.city-view):is(:hover,:focus-visible) img { transform: scale(1.026); }
+ }
+ 
+ /* Address lookup is separate from browsing photos. */
+@@ -568,10 +568,10 @@
+ @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+   .place-viewer:has(.scenery[data-scene]) .place-viewer-head { background: var(--paper); }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) .budget-bar span { transition: flex-grow 200ms var(--ease); }
+-  :root:not([data-motion="reduced"]) .index-stops { scroll-behavior: smooth; }
+-  :root:not([data-motion="reduced"]) .place-types button {
++@media screen {
++  .budget-bar span { transition: flex-grow 200ms var(--ease); }
++  .index-stops { scroll-behavior: smooth; }
++  .place-types button {
+     transition: background-color 155ms var(--ease),color 155ms var(--ease),transform 155ms var(--ease);
+   }
+ }
+diff --git a/source/folio/editorial.css b/source/folio/editorial.css
+new file mode 100644
+index 0000000..7210edc
+--- /dev/null
++++ b/source/folio/editorial.css
+@@ -0,0 +1,340 @@
++
++:root {
++  --reading: var(--display);
++  --round-s: .78rem;
++  --round-m: 1.25rem;
++  --round-l: clamp(1.42rem,2.75vw,2.65rem);
++  --frame-gap: clamp(8px,1.15vw,17px);
++  --dock-top: max(var(--frame-gap),env(safe-area-inset-top,0px));
++  --dock-edge: max(var(--frame-gap),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
++  --mast-height: calc(var(--dock-top) + 56px);
++  --dock-face: #f4eee0f0;
++  --dock-ink: #28463d;
++  --dock-rim: #9e9d7c88;
++  --dock-selection: #69857924;
++}
++body { padding-block-end: max(var(--frame-gap),env(safe-area-inset-bottom,0px)); }
++button,a,input,summary { -webkit-tap-highlight-color: transparent; }
++:where(button,a,summary) { border-radius: var(--round-s); }
++:where(button,a,summary):focus-visible { outline: 2px solid #517b6e; outline-offset: 3px; }
++.mast {
++  position: fixed;
++  inset: var(--dock-top) auto auto 50%;
++  translate: -50% 0;
++  inline-size: min(1080px,calc(100% - var(--dock-edge)*2));
++  padding: 0;
++  color: var(--dock-ink);
++  background: var(--dock-face);
++  border: 1px solid var(--dock-rim);
++  border-radius: 99rem;
++  box-shadow: 0 8px 27px #16332c1d;
++  backdrop-filter: blur(15px);
++  -webkit-backdrop-filter: blur(15px);
++  transition: background-color .32s var(--ease),border-color .32s var(--ease),color .22s var(--ease);
++}
++.mast[data-tone="water"] { --dock-face:#1b3d37e8;--dock-ink:#fff3df;--dock-rim:#dfd0a861;--dock-selection:#fff0ca25; }
++.mast[data-tone="brick"] { --dock-face:#f3e7dbe8;--dock-rim:#ad785c80;--dock-selection:#b76c4835; }
++.mast[data-tone="pine"] { --dock-face:#e6eee5ed;--dock-rim:#778f7f88;--dock-selection:#51807135; }
++.mast[data-tone="sand"] { --dock-face:#f5e9d9ed;--dock-rim:#ac8a7088;--dock-selection:#b2855530; }
++.mast[data-tone="night"] { --dock-face:#263e49f3;--dock-ink:#f7ead9;--dock-rim:#b2b9a36b;--dock-selection:#e4ddc629; }
++.mast-inner {
++  width:100%; min-height:54px;
++  display:flex; align-items:center; justify-content:space-between;
++  gap:clamp(5px,1.85vw,22px); padding-inline:clamp(7px,2.1vw,27px);
++}
++.brand { color:inherit;min-width:0;min-height:38px;gap:.43rem; }
++.brand-copy { display:grid;min-width:0;align-content:center;line-height:1.2; }
++.brand-name { font-weight:560; }
++.brand-short,#reading-location:empty { display:none; }
++#reading-location { font:400 .65rem/1.1 var(--reading);color:inherit;opacity:.88;margin-block-start:3px; }
++.mast .nav {
++  position: static;
++  display:flex;
++  flex-wrap:nowrap;
++  gap:clamp(2px,.74vw,11px);
++  justify-content:flex-end;
++  margin-inline-start:auto;
++  padding:0;
++  background:none;
++  border:0;
++  box-shadow:none;
++}
++.mast .nav a {
++  color:inherit;
++  min-height:36px;
++  padding:2px clamp(6px,1.35vw,15px);
++  border-radius:99rem;
++  font-weight:500;
++  transition:background-color .18s var(--ease),transform .17s var(--ease);
++}
++.mast .nav a .motif { width:1.38rem;height:1.38rem;background-color:transparent;box-shadow:none; }
++.mast .nav a:is([aria-current],:hover),.reading-wide[aria-pressed="true"] { color:inherit;background:var(--dock-selection); }
++.mast .nav a:active,.reading-wide:active { transform:scale(.96); }
++.mast :focus-visible { outline-color:currentColor;outline-offset:0; }
++.reading-wide {
++  min-height:34px;flex:none;padding-inline:9px;border-radius:99rem;
++  border:1px solid var(--dock-rim);color:inherit;background:none;font-size:.78rem;white-space:nowrap;
++}
++
++.cover-spread {
++  min-height:clamp(36rem,calc(100svh - 2*var(--frame-gap)),58rem);
++  margin:var(--frame-gap);border-radius:var(--round-l);align-items:end;
++}
++.cover-copy {
++  padding-block:calc(var(--mast-height) + 1.5rem) clamp(4.6rem,9.8vh,7.2rem);
++  pointer-events:none;
++}
++.cover-meta { margin-block-end:clamp(1rem,2.7vw,1.8rem);font-size:.9rem;letter-spacing:.17em; }
++.cover h1 { font-weight:500;text-wrap:balance; }
++.cover-intro { font-size:clamp(1rem,1.4vw,1.25rem);text-wrap:pretty; }
++.cover-facts { display:flex;flex-wrap:wrap;gap:.32rem .6rem;margin-top:.9rem;color:#fae6ca;font-size:.86rem; }
++.cover-facts > span { padding-inline-start:.59rem;border-inline-start:1px solid #e5cdaa8a;white-space:nowrap; }
++.cover-actions { margin-top:clamp(.9rem,1.75vw,1.6rem); }
++.cover-actions a { pointer-events:auto; }
++.cover .image-opener { inset:0;border-radius:var(--round-l); }
++.cover .image-opener > span { top:calc(var(--mast-height) + 9px);bottom:auto;right:17px; }
++.cover-plate figcaption { pointer-events:none; }
++.trip-rail {
++  column-gap:clamp(9px,1.8vw,25px);
++  padding-block:clamp(1rem,2.8vw,2.4rem);
++  border:0;
++}
++.trip-rail::before { display:none; }
++.trip-rail a {
++  min-height:88px;
++  padding:clamp(.72rem,1.5vw,1.2rem) .68rem;
++  border:1px solid #a8a98e80;border-radius:var(--round-m);
++  background:linear-gradient(150deg,#fff7eacb,#eceee0a6);
++  transition:background .24s var(--ease),transform .2s var(--ease);
++}
++.trip-rail a:nth-of-type(2) { background:linear-gradient(150deg,#eef1e5de,#d5e3d8a6); }
++.trip-rail a:nth-of-type(3) { background:linear-gradient(150deg,#f6ebdbde,#e8d6c6a6); }
++.trip-rail a:active { transform:scale(.98); }
++.trip-note { color:#4a5f55;font-size:.86rem;line-height:1.45; }
++.chapter { padding-block:clamp(2.4rem,5.8vw,5.25rem); }
++.chapter-head { border-radius:var(--round-s); }
++.chapter-mark { inline-size:clamp(1.85rem,3.65vw,3.5rem);block-size:clamp(1.85rem,3.65vw,3.5rem); }
++.day-nav { border-radius:var(--round-m);padding-inline:.37rem; }
++.enhanced .day-nav { inset-block-start:calc(var(--mast-height) + 5px); }
++.route-summary.sheet,.day-page,.prep-cover,.place-lookup,.budget-panel,.return-ticket {
++  border:1px solid #b19c7760;border-radius:var(--round-l);
++  background:linear-gradient(143deg,#fffaeee4,#f3ecdbc5);
++  padding:clamp(.85rem,2.1vw,1.9rem);
++}
++.route-summary.sheet { margin-block-start:clamp(.85rem,1.85vw,1.5rem); }
++.day-page { margin-block-start:clamp(1.45rem,4vw,3.4rem); }
++.day-schedule :is(.activity,.fallback),.day-controls,.field-steps > li { border-radius:var(--round-s); }
++[data-city-chapter="4"],[data-day-page="4"],[data-day-page="5"] {
++  background:linear-gradient(140deg,#f2f4e7e0,#e5eee1c9);
++}
++[data-day-page="6"],[data-day-page="7"],[data-day-page="8"] {
++  background:linear-gradient(140deg,#fbf5eae8,#e5e8e2c9);
++}
++.art-image,.place-media-frame,.day-illustration,.sight-card,.city-view,.coast-map-board,.atlas-preview,.viewer-picture {
++  border-radius:var(--round-m);
++}
++.art-image,.place-media-frame,.coast-map-board,.day-illustration,.viewer-picture { overflow:hidden; }
++.sight-card { background:#f6f5ead6; }
++.city-view { overflow:hidden; }
++.art-image .image-opener,.place-media-frame .image-opener { inset:0;cursor:zoom-in; }
++.art-plate figcaption,.day-illustration figcaption,.place-photo-caption,.viewer-footer { font-weight:400; }
++.image-source { color:inherit;font-weight:400; }
++.coast-map-board { border:1px solid #5b82786b; }
++.coast-pins .coast-pin { border-radius:99rem; }
++.coast-chart figcaption { gap:.25rem .65rem; }
++.city-notes .city-chapter { border-radius:var(--round-s);padding-inline:clamp(5px,1.3vw,13px); }
++.place-lookup { background:linear-gradient(140deg,#f2f5ebed,#e1ece1ca); }
++.prep-cover { background:linear-gradient(143deg,#254a3c,#30473d);border-color:#7799899c; }
++.packing-plates :is(.art-image,img) { border-radius:var(--round-s); }
++.booking,.prep-tips,.budget { padding:clamp(.75rem,1.6vw,1.35rem);background:#fcf8eacb;border-radius:var(--round-m); }
++.food-city {
++  padding:clamp(.8rem,2.2vw,1.85rem);border-radius:var(--round-l);
++  border:1px solid #be9c795a;background:linear-gradient(145deg,#fcf4e7e7,#f4e7d2ba);
++}
++.food-city > header { border-top:0;padding-block-start:.3rem; }
++.food-card,.dish-details { border-radius:var(--round-s); }
++.scene-track {
++  padding:clamp(.65rem,1.8vw,1.4rem);
++  border-radius:var(--round-l);
++  background:linear-gradient(145deg,#f7f1e4e8,#e0e9dccc);
++}
++.scene-card .art-image { border-radius:var(--round-s); }
++.scenery > img { transition:opacity .62s var(--ease); }
++.scenery::after { background:linear-gradient(145deg,#f5f2e6aa,#f4eee584 56%,#e5ede299); }
++.scenery-place::after { background:linear-gradient(180deg,#edf0e4d9,#f7f2e0bc 37%,#f5f1e6); }
++.viewer-close:focus:not(:focus-visible),.image-viewer:focus { outline:none; }
++.image-viewer:focus-visible { outline:1.5px solid #bbc9ca;outline-offset:-2px; }
++.image-viewer {
++  border-radius:var(--round-l);border:1px solid #7c9a9190;
++  background:#203a40;color:#fcf1e0;overflow:auto;
++}
++.image-viewer::backdrop { background:#18282ce0; }
++.image-viewer .viewer-header,.image-viewer .viewer-footer { color:inherit; }
++.image-viewer .viewer-picture { overflow:hidden;background:#172d31; }
++.image-viewer .viewer-picture img { object-fit:contain; }
++.image-viewer[data-scale="actual"] .viewer-picture { display:block;overflow:auto;overscroll-behavior:contain; }
++.image-viewer[data-scale="actual"] .viewer-picture img {
++  width:auto;height:auto;max-width:none;max-height:none;object-fit:initial;margin:0 auto;
++}
++.viewer-tools { display:flex;align-items:center;gap:5px; }
++.viewer-mode,.viewer-detail,.image-viewer .round-action {
++  border:1px solid #b5c7bf81;background:#f7f2df15;color:inherit;
++}
++.viewer-mode,.viewer-detail {
++  min-height:36px;padding:0 .55rem;border-radius:99rem;white-space:nowrap;font-size:.79rem;
++}
++.image-viewer .viewer-controls #viewer-count,.image-viewer #viewer-source { color:#e6dcca; }
++.place-viewer { border-radius:var(--round-l); }
++.place-media-frame { position:relative; }
++.image-viewer[open][data-view="wide"] {
++  --picture-side: max(8px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
++  position:fixed;inset:50dvh auto auto 50dvw;margin:0;
++  width:calc(100dvw - 2*var(--picture-side));height:calc(100dvh - 16px);
++  max-width:none;max-height:none;padding:.55rem .72rem;
++  display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.34rem;
++  transform:translate(-50%,-50%);overflow:hidden;
++}
++.image-viewer[data-view="wide"] .viewer-picture {
++  min-height:0;max-height:none;position:relative;touch-action:none;
++}
++.image-viewer[data-view="wide"][data-scale="fit"] .viewer-picture img {
++  position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;
++}
++.image-viewer[data-view="wide"] .viewer-header { padding:0;min-height:36px;flex-wrap:nowrap; }
++.image-viewer[data-view="wide"] .viewer-header h2 { font-size:clamp(.95rem,2.4vh,1.18rem);line-height:1.2; }
++.image-viewer[data-view="wide"] .viewer-footer { padding:.2rem 0 0; }
++@media (orientation:portrait) {
++  .image-viewer[open][data-view="wide"] {
++    width:calc(100dvh - 16px);height:calc(100dvw - 2*var(--picture-side));
++    transform:translate(-50%,-50%) rotate(90deg);
++  }
++}
++.footer.shell {
++  isolation:isolate;padding:clamp(.9rem,2.1vw,1.8rem);margin-block:0 var(--frame-gap);
++  border-radius:var(--round-l);background:linear-gradient(148deg,#294b4e,#263f4c);color:#f6ebd9;
++}
++.footer::before { content:none; }
++.footer-end { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem .9rem; }
++.footer-end p { font:500 clamp(1.14rem,2.4vw,1.65rem)/1.3 var(--display); }
++.footer-end nav { display:flex;flex-wrap:wrap;gap:.15rem .7rem;color:#eadcc6; }
++.footer .text-action,.footer .sheet > summary,.footer .sheet h3,.footer .sheet p { color:inherit; }
++.footer .sheet { border-color:#dbe3c452;background:#fff4db0f; border-radius:var(--round-s);padding-inline:.65rem; }
++.footer .text-action:focus-visible { outline-color:#fff4dd; }
++@media(max-width:700px) {
++  :root { --mast-height:calc(var(--dock-top) + 44px);scroll-padding-block-end:.9rem; }
++  body { font-size:clamp(.9rem,3.65vw,1rem); }
++  .mast-inner { min-height:42px; padding-inline:6px;gap:3px; }
++  .mast .brand { min-height:32px;font-size:.88rem;gap:3px; }
++  .mast .brand .motif { width:1.11rem;height:1.11rem; }
++  .brand-name { display:none; }
++  .brand-short { display:block; }
++  #reading-location { font-size:.6rem;line-height:.97; }
++  .mast .nav { gap:1px; }
++  .mast .nav a { min-height:32px;padding:0 5px;font-size:.77rem;font-weight:500; }
++  .mast .nav a .motif { display:none; }
++  .reading-wide { min-height:31px;padding-inline:6px;font-size:.75rem; }
++  .cover-spread { min-height:max(35rem,calc(100svh - 2*var(--frame-gap))); }
++  .cover-copy { padding-block:calc(var(--mast-height) + .9rem) clamp(3.35rem,8.9svh,4.75rem); }
++  .cover-plate img { object-position:50% 50%; }
++  .cover-plate::after {
++    background:linear-gradient(0deg,#183633f0,#173633db 13%,#17363562 53%,transparent 78%),
++      linear-gradient(180deg,#18363260,transparent 24%);
++  }
++  .cover-meta { margin-block-end:.58rem; font-size:.78rem; }
++  .cover h1 { font-size:clamp(2.5rem,12vw,4.3rem);margin-block-end:.48rem; }
++  .cover-intro { font-size:.9rem; }
++  .cover-facts { margin-top:.48rem;font-size:.75rem; }
++  .cover-actions { margin-top:.7rem; }
++  .cover .cover-actions .primary { min-height:36px;padding-block:.24rem;font-size:.83rem; }
++  .cover .cover-actions .primary::after { width:1.31rem;height:1.31rem; }
++  .cover-plate figcaption,.cover-scroll { inset-block-end:.22rem;min-height:31px; }
++  .cover .image-opener > span { top:calc(var(--mast-height) + 6px);right:10px; }
++  .trip-rail { row-gap:6px;padding-block:.7rem 1rem; }
++  .trip-rail a { gap:.28rem .53rem;min-height:0;padding:.56rem .57rem; }
++  .trip-note { grid-column:2/4;font-size:.78rem; }
++  .trip-rail a::after { grid-row:1;grid-column:4; }
++  .chapter { padding-block:clamp(1.95rem,7.2vw,3.2rem); }
++  .chapter-title { font-weight:500; }
++  .chapter-mark { inline-size:2rem;block-size:2rem; }
++  .route-summary.sheet,.day-page,.prep-cover,.place-lookup,.budget-panel,.return-ticket { padding:.75rem; }
++  .day-page { margin-block-start:1.05rem; }
++  .food-city { padding:.65rem; }
++  .scene-track { padding:.58rem; }
++  .toast { bottom:max(14px,env(safe-area-inset-bottom,0px)); }
++  .image-viewer .round-action,.viewer-tools .viewer-close { width:33px;height:33px; }
++  .viewer-mode,.viewer-detail { min-height:32px;font-size:.75rem; }
++  .footer-end .text-action { min-height:31px; }
++}
++@media(max-width:350px) {
++  .mast .nav a { padding-inline:4px; }
++  .mast .brand .motif { display:none; }
++  .mast .brand { min-width:27px; }
++}
++@media(max-height:500px) and (orientation:landscape) {
++  .mast-inner { min-height:40px; }
++  .mast .brand,.mast .nav a { min-height:32px; }
++  .cover-spread { min-height:calc(100svh - var(--frame-gap)*2); }
++  .cover-copy { padding-block:calc(var(--mast-height) + .8rem) 2.2rem; }
++  .cover-meta { margin-block-end:.4rem; }
++  .cover h1 { font-size:clamp(2.32rem,12.4svh,4.3rem); }
++  .cover h1 > span { margin-block-end:.12rem; }
++  .cover-facts,.cover-actions { margin-block-start:.32rem; }
++  .cover-intro { font-size:.88rem;line-height:1.5; }
++}
++@media print {
++  .cover-spread,.day-page,.food-city,.prep-cover,.footer.shell { background:none; padding:0;border:0; }
++  .footer-end { display:none; }
++}
++
++
++.cover .image-opener { width:100%;height:100%; }
++.cover .image-opener > span { left:auto;width:2.05rem;height:2.05rem;box-shadow:none; }
++.image-opener > span { box-shadow:none; }
++.image-viewer .viewer-picture { max-height:min(69dvh,690px); }
++.image-viewer[data-view="wide"] .viewer-picture { max-height:none; }
++.image-viewer[data-scale="actual"] .viewer-picture { touch-action:none; }
++.day-illustration figcaption { margin-top:.18rem; }
++.date-menu-trigger {
++  min-width:0;width:100%;min-height:38px;
++  padding:.3rem .67rem;border:1px solid #90a29a;border-radius:99rem;
++  color:#294e44;background:#faf6e9;
++  display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:start;
++  font:500 .88rem/1.35 var(--reading);
++}
++.date-menu-trigger::after {
++  content:"";width:.34rem;height:.34rem;border:solid currentColor;
++  border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg);flex:none;
++}
++.date-menu-trigger[aria-expanded="true"] { background:#e9eee1; }
++.date-menu {
++  position:fixed;z-index:25;max-height:min(51dvh,280px);overflow:auto;
++  display:grid;gap:2px;padding:5px;
++  border:1px solid #728f81;border-radius:var(--round-m);
++  background:#f5f2e5;box-shadow:0 8px 22px #24463722;
++  animation:date-menu-in .22s var(--ease) both;
++}
++@keyframes date-menu-in { from { opacity:.5;transform:translateY(3px); } to { opacity:1;transform:none; } }
++.date-menu button {
++  min-height:33px;width:100%;text-align:start;padding:.25rem .62rem;
++  border:0;border-radius:var(--round-s);color:#254638;background:none;
++  font:500 .85rem/1.3 var(--reading);
++}
++.date-menu button:is(:hover,:focus-visible,[aria-selected="true"]) { background:#dbe9de;outline-offset:-2px; }
++@media(max-width:680px) {
++  .art-image .image-opener span { width:1.65rem;height:1.65rem;inset:.39rem .39rem auto auto; }
++  .cover .image-opener > span { width:1.83rem;height:1.83rem; }
++  .date-menu-trigger,.date-menu button { font-size:.8rem;min-height:33px; }
++}
++
++
++span.image-source::after { content:none; }
++.cover .image-opener { z-index:3; }
++.cover .image-opener > span {
++  top:calc(var(--mast-height) + 9px);
++  right:17px; bottom:auto; left:auto;
++  width:2.05rem;height:2.05rem;opacity:1;
++}
++@media(max-width:700px) and (orientation:portrait) {
++  .cover-plate img { object-position:38% 50%; }
++  .cover .image-opener > span { top:calc(var(--mast-height) + 6px);right:11px;width:1.82rem;height:1.82rem; }
++}
+diff --git a/source/folio/gallery.css b/source/folio/gallery.css
+index 3dc9e7b..9322245 100644
+--- a/source/folio/gallery.css
++++ b/source/folio/gallery.css
+@@ -184,8 +184,8 @@
+   .food-actions { column-gap: .52rem; }
+   .food-actions .text-action { font-size: .79rem; white-space: nowrap; }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) .round-action {
++@media screen {
++  .round-action {
+     transition: transform 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+   }
+ }
+diff --git a/source/folio/index.html b/source/folio/index.html
+index c1b2e67..ce4383b 100644
+--- a/source/folio/index.html
++++ b/source/folio/index.html
+@@ -15,9 +15,9 @@
+     <img alt="" decoding="async">
+   </div>
+   <a class="skip" href="#routes">跳到每一天</a>
+-  <header class="mast">
++  <header class="mast" data-tone="water">
+     <div class="mast-inner">
+-      <a class="brand" href="#top" data-guide-tab="home"><span class="motif motif-land" aria-hidden="true"></span><span>沿着胶东海岸</span></a>
++      <a class="brand" href="#top" data-guide-tab="home" aria-label="沿着胶东海岸，返回封面"><span class="motif motif-land" aria-hidden="true"></span><span class="brand-copy"><span class="brand-name">沿着胶东海岸</span><span class="brand-short">胶东</span><small id="reading-location"></small></span></a>
+       <nav class="nav" aria-label="路书导航">
+         <a href="#routes" data-guide-tab="routes"><span class="motif motif-land" aria-hidden="true"></span><span>行程</span></a>
+         <a href="#places" data-guide-tab="places"><span class="motif motif-places" aria-hidden="true"></span><span>地点</span></a>
+@@ -25,6 +25,7 @@
+         <a class="mast-prep" href="#travel-tools" data-guide-tab="travel-tools" aria-label="行前准备"><span class="motif motif-prep" aria-hidden="true"></span><span>行前</span></a>
+         <a href="#field-coast--event-d8-airport" data-guide-tab="field-coast--event-d8-airport"><span class="motif motif-return" aria-hidden="true"></span><span>返程</span></a>
+       </nav>
++      <button class="reading-wide js-only" type="button" data-reading-wide hidden aria-pressed="false">横屏</button>
+     </div>
+   </header>
+ 
+@@ -32,9 +33,10 @@
+     <section class="cover" data-guide-view="home" aria-labelledby="trip-title">
+       <div class="cover-spread">
+         <div class="cover-copy shell">
+-          <p class="cover-meta">自贡往返 <span>8 天 7 晚</span><span>5–6 人</span></p>
++          <p class="cover-meta">青岛 · 威海 · 烟台</p>
+           <h1 id="trip-title">$cover_title</h1>
+           <p class="cover-intro">$intro</p>
++          <p class="cover-facts">自贡往返 <span>8 天 7 晚</span><span>5–6 人</span></p>
+           <div class="cover-actions">
+             <a class="button primary" href="#routes">看八天行程</a>
+             <a class="cover-link" href="#places">先挑想去的地方</a>
+@@ -75,7 +77,7 @@
+               </div>
+               <figcaption>
+                 <span class="js-only">点地名切换图册 · 走法示意</span>
+-                <a class="image-source" href="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/" target="_blank" rel="noopener noreferrer">海岸线来源</a>
++                <span class="image-source">海岸线 · Natural Earth</span>
+               </figcaption>
+             </figure>
+             <div class="city-notes">$chapters</div>
+@@ -137,10 +139,10 @@
+       </div>
+     </section>
+ 
+-    <aside id="scenes" class="chapter scenes coast-interlude" aria-labelledby="scenes-title">
++    <aside id="scenes" class="chapter scenes coast-interlude" data-guide-view="scenes" data-scenery="weihai" aria-labelledby="scenes-title">
+       <div class="shell">
+         <header class="chapter-head">
+-          <h2 class="chapter-title" id="scenes-title"><span class="motif chapter-mark motif-tide" aria-hidden="true"></span>沿途四景</h2>
++          <div><h2 class="chapter-title" id="scenes-title"><span class="motif chapter-mark motif-tide" aria-hidden="true"></span>沿途四景</h2><p class="chapter-deck">从老城的红瓦，到海湾的松影和蓬莱阁下的岸线。</p></div>
+           <div class="scene-turn js-only">
+             <button class="round-action" type="button" data-scene-step="-1" aria-label="上一景" aria-controls="scene-track" disabled></button>
+             <span class="scene-position" aria-live="polite"></span>
+@@ -199,12 +201,12 @@
+       </div>
+     </section>
+ 
+-    <footer class="shell footer">
++    <footer class="shell footer" id="trip-end">
++      <div class="footer-end"><p>胶东海岸手记</p><nav aria-label="页尾速查"><a class="text-action" href="#routes">沿海行程</a><a class="text-action" href="#places">地点速查</a><a class="text-action" href="#top">回到封面</a></nav></div>
+       <details id="sources" class="sheet">
+-        <summary>资料与插图原始参考</summary>
++        <summary>行程资料与影像署名</summary>
+         <div class="sheet-body">$sources</div>
+       </details>
+-      <a class="text-action" href="#top">回到封面</a>
+     </footer>
+   </main>
+ 
+@@ -223,7 +225,7 @@
+     </header>
+     <div class="place-viewer-content">
+       <section class="place-media" id="place-viewer-picture" aria-label="地点图集" hidden>
+-        <div class="place-media-frame"><img alt=""></div>
++        <div class="place-media-frame"><img alt=""><button type="button" class="image-opener" id="place-photo-open" aria-label="放大地点原图" aria-haspopup="dialog"><span aria-hidden="true"></span></button></div>
+         <div class="place-photo-controls">
+           <button type="button" class="round-action" data-place-photo-step="-1" aria-label="上一张地点图"></button>
+           <div class="place-filmstrip" aria-label="选择照片"></div>
+@@ -232,7 +234,7 @@
+         <div class="place-photo-caption">
+           <p id="place-photo-caption"></p>
+           <span id="place-photo-position" role="status"></span>
+-          <a class="image-source" id="place-photo-credit" target="_blank" rel="noopener noreferrer">查看实拍来源</a>
++          <span class="image-source" id="place-photo-credit"></span>
+         </div>
+       </section>
+       <div id="place-viewer-info"></div>
+@@ -241,16 +243,16 @@
+   <dialog class="image-viewer" id="image-viewer" aria-labelledby="viewer-title">
+     <div class="viewer-header">
+       <h2 id="viewer-title"></h2>
+-      <button class="round-action viewer-close" type="button" aria-label="关闭" autofocus></button>
++      <div class="viewer-tools"><button class="viewer-mode" type="button" aria-pressed="false">原尺寸</button><button class="viewer-detail" type="button" aria-pressed="false" hidden>原尺寸</button><button class="round-action viewer-close" type="button" aria-label="关闭" autofocus></button></div>
+     </div>
+-    <div class="viewer-picture"><img alt=""></div>
++    <div class="viewer-picture" tabindex="-1" aria-label="图片查看区"><img alt="" draggable="false"></div>
+     <div class="viewer-footer">
+       <div class="viewer-controls">
+         <button class="round-action" type="button" data-viewer-step="-1" aria-label="上一幅"></button>
+         <span id="viewer-count" role="status"></span>
+         <button class="round-action" type="button" data-viewer-step="1" aria-label="下一幅"></button>
+       </div>
+-      <a class="image-source" id="viewer-source" target="_blank" rel="noopener noreferrer">实拍参考</a>
++      <span class="image-source" id="viewer-source"></span>
+     </div>
+   </dialog>
+   <script type="application/json" id="itinerary-data">$data</script>
+diff --git a/source/folio/phone.css b/source/folio/phone.css
+index c4ed045..2d7a596 100644
+--- a/source/folio/phone.css
++++ b/source/folio/phone.css
+@@ -279,8 +279,8 @@
+   }
+ }
+ 
+-@media screen and (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+-  :root.enhanced:not([data-motion="reduced"]) .mast .nav { transition: translate .22s var(--ease),opacity .18s ease; }
++@media screen and (max-width: 700px) {
++  :root.enhanced .mast .nav { transition: translate .22s var(--ease),opacity .18s ease; }
+ }
+ 
+ @media screen and (max-width: 700px) and (forced-colors: active) {
+diff --git a/source/folio/reading.css b/source/folio/reading.css
+new file mode 100644
+index 0000000..1bd0383
+--- /dev/null
++++ b/source/folio/reading.css
+@@ -0,0 +1,20 @@
++
++:root[data-roadbook-frame-active],:root[data-roadbook-frame-active] body { overflow:hidden; }
++:root[data-roadbook-frame-active] body > :not(.roadbook-reading-shell) { visibility:hidden; }
++.roadbook-reading-shell {
++  position:fixed;z-index:50;inset:0;overflow:hidden;
++  background:var(--paper,#f5efe4);animation:roadbook-screen-in .28s ease-out both;
++}
++.roadbook-reading-shell iframe {
++  position:absolute;top:0;left:0;width:100%;height:100%;display:block;margin:0;border:0;
++}
++.roadbook-reading-shell[data-turned] iframe {
++  left:100%;width:100dvh;height:100dvw;transform-origin:0 0;transform:rotate(90deg);
++}
++@keyframes roadbook-screen-in { from { opacity:.45; } to { opacity:1; } }
++html[data-roadbook-wide] .mast-inner { min-height:41px; }
++html[data-roadbook-wide] .mast .nav a,html[data-roadbook-wide] .reading-wide { min-height:30px;font-size:.79rem; }
++html[data-roadbook-wide] .mast .nav a .motif { width:1rem;height:1rem; }
++html[data-roadbook-wide] .brand { font-size:1rem; }
++html[data-roadbook-wide] body { font-size:.93rem; }
++
+diff --git a/source/folio/reading.js b/source/folio/reading.js
+new file mode 100644
+index 0000000..429dac9
+--- /dev/null
++++ b/source/folio/reading.js
+@@ -0,0 +1,178 @@
++
++(() => {
++  const root = document.documentElement;
++  const toggle = document.querySelector("[data-reading-wide]");
++  if (!toggle) return;
++  const child = root.hasAttribute("data-roadbook-child");
++  const handheld = matchMedia("(any-pointer:coarse)").matches && Math.min(screen.width,screen.height) <= 670;
++  if (!child && !handheld) return;
++
++  const readingSections = document.querySelectorAll("[data-guide-view],[data-reading-section],[data-day-page],main > section[id],main > footer[id]");
++  const line = () => (document.querySelector(".mast")?.getBoundingClientRect().bottom || 0) + 18;
++
++  function remember() {
++    if (scrollY < 10) return {top:0};
++    const start = line();
++    const active = [...readingSections].findLast(section => section.id && section.getClientRects().length &&
++      section.getBoundingClientRect().top <= start);
++    if (!active) return {top:scrollY};
++    const box = active.getBoundingClientRect();
++    return {id:active.id,offset:Math.max(0,(start-box.top)/Math.max(1,box.height))};
++  }
++
++  function returnTo(bookmark) {
++    const section = document.getElementById(bookmark.id);
++    const box = section?.getBoundingClientRect();
++    const top = box ? scrollY+box.top+box.height*bookmark.offset-line() : bookmark.top;
++    scrollTo({top:top || 0,behavior:"instant"});
++  }
++
++  function showToggle(active, pending = false) {
++    toggle.textContent = pending ? "打开中" : active ? "竖屏" : "横屏";
++    toggle.setAttribute("aria-pressed",String(active));
++    toggle.toggleAttribute("disabled",pending);
++  }
++
++  if (child) {
++    const mediaRules = [];
++    for (const stylesheet of document.styleSheets) {
++      for (const rule of stylesheet.cssRules ?? []) {
++        if (!(rule instanceof CSSMediaRule)) continue;
++        const normal = rule.media.mediaText;
++        const wide = normal.replace(/\((min|max)-width:\s*(\d+)px\)/g,(all,side,limit) => {
++          if (Number(limit) > 720) return all;
++          return side === "min" ? "(min-width:0px)" : "(max-width:0px)";
++        });
++        if (normal !== wide) mediaRules.push({rule,normal,wide});
++      }
++    }
++
++    function setMode(active) {
++      root.toggleAttribute("data-roadbook-wide",active);
++      for (const sheet of mediaRules) sheet.rule.media.mediaText = active ? sheet.wide : sheet.normal;
++      showToggle(active);
++    }
++
++    function restore(saved) {
++      const slots = document.querySelectorAll("main details");
++      saved.expanded.forEach((open,index) => { if (slots[index]) slots[index].open=open; });
++      for (const {id,value,checked} of saved.fields) {
++        const input = document.getElementById(id);
++        if (!input) continue;
++        input.value = value;
++        if (checked !== null) input.checked = checked;
++        input.dispatchEvent(new Event("input",{bubbles:true}));
++        input.dispatchEvent(new Event("change",{bubbles:true}));
++      }
++      requestAnimationFrame(() => requestAnimationFrame(() => returnTo(saved.position)));
++    }
++    const hash = parent.roadbookReadingStart?.hash;
++    if (hash) history.replaceState(null,"","about:srcdoc" + hash);
++    window.roadbookReadingFrame = {setMode,remember,returnTo,restore};
++    setMode(true);
++    toggle.hidden = false;
++    toggle.addEventListener("click",() => parent.roadbookReadingToggle());
++    return;
++  }
++
++  const inert = document.implementation.createHTMLDocument("");
++  let template = inert.importNode(root,true);
++  template.setAttribute("data-roadbook-child","");
++  const base = inert.createElement("base");
++  base.href = "about:srcdoc";
++  template.querySelector("head").prepend(base);
++  const localFolder = new URL(".",document.baseURI).href;
++  let shell,frame,active = false,native = false,ready = false;
++
++  function display() {
++    if (!shell) return;
++    shell.toggleAttribute("data-turned", active && matchMedia("(orientation:portrait)").matches);
++  }
++
++  async function enterFullscreen() {
++    if (!root.requestFullscreen || !document.fullscreenEnabled) return;
++    try {
++      await root.requestFullscreen({navigationUI:"hide"});
++      if (active) {
++        native = true;
++        await screen.orientation?.lock?.("landscape");
++      }
++    } catch {}
++  }
++
++  function leaveFullscreen() {
++    if (!native) return;
++    native = false;
++    try { screen.orientation?.unlock?.(); } catch {}
++    if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
++  }
++
++  function openFrame() {
++    const fields = [...document.querySelectorAll("main input[id],main select[id]")].map(node => ({
++      id:node.id,value:node.value,checked:node.matches("[type=radio],[type=checkbox]") ? node.checked : null
++    }));
++    const saved = {position:remember(),hash:location.hash,
++      expanded:[...document.querySelectorAll("main details")].map(node => node.open),fields};
++    window.roadbookReadingStart = saved;
++    shell = document.createElement("div");
++    shell.className = "roadbook-reading-shell";
++    shell.hidden = true;
++    frame = document.createElement("iframe");
++    frame.title = "横竖屏路书";
++    let source = "<!doctype html>\n" + template.outerHTML;
++    if (location.protocol !== "file:") {
++      source = source.replace(/(["'])(media\/[a-zA-Z0-9._/-]+)/g,(_,quote,path) => quote + new URL(path,localFolder).href);
++      source = source.replace('href="offline.html"','href="' + new URL("offline.html",localFolder).href + '"');
++    }
++    frame.srcdoc = source;
++    frame.addEventListener("load", () => {
++      const api = frame.contentWindow?.roadbookReadingFrame;
++      if (!api) {
++        shell.remove();
++        shell = null;
++        frame = null;
++        active = false;
++        showToggle(false);
++        leaveFullscreen();
++        return;
++      }
++      ready = true;
++      template = null;
++      api.setMode(active);
++      shell.hidden = false;
++      root.setAttribute("data-roadbook-frame-active","");
++      display();
++      api.restore(saved);
++      frame.contentDocument.querySelector("[data-reading-wide]").focus({preventScroll:true});
++      showToggle(active);
++    },{once:true});
++    shell.append(frame);
++    document.body.append(shell);
++    display();
++  }
++
++  window.roadbookReadingToggle = () => {
++    if (shell && !ready) return;
++    const api = frame?.contentWindow.roadbookReadingFrame;
++    const position = api?.remember();
++    active = !active;
++    if (active) enterFullscreen();
++    else leaveFullscreen();
++    if (!frame) {
++      showToggle(active,true);
++      openFrame();
++      return;
++    }
++    api.setMode(active);
++    display();
++    frame.contentWindow.requestAnimationFrame(() => api.returnTo(position));
++  };
++  addEventListener("resize",display,{passive:true});
++  document.addEventListener("fullscreenchange",() => {
++    if (native && !document.fullscreenElement && active) window.roadbookReadingToggle();
++    display();
++  });
++  toggle.hidden = false;
++  toggle.addEventListener("click",window.roadbookReadingToggle);
++})();
++
+diff --git a/source/folio/render_folio.py b/source/folio/render_folio.py
+index 5c26a03..6a38e4c 100644
+--- a/source/folio/render_folio.py
++++ b/source/folio/render_folio.py
+@@ -201,14 +201,13 @@ class FieldGuide:
+         address = self.asset_url(self.art_path(record["file"]))
+         attrs = 'fetchpriority="high"' if cover else 'loading="lazy" decoding="async"'
+         art = f'<img src="{address}" alt="{quoted(record["alt"])}" {attrs}>'
+-        credit = link(record["reference"], record.get("reference_label", "实拍参考"),
+-                      "image-source", ' target="_blank" rel="noopener noreferrer"')
++        credit = f'<span class="image-source" hidden>{quoted(record["credit"])}</span>'
+         art_class = "cover-plate" if cover else "art-plate"
+         caption = f'{quoted(record["name"])} · 据实拍生成' if caption_name else "据实拍生成"
+         return (
+             f'<figure class="{art_class}" data-art="{key}" data-art-title="{quoted(record["name"])}">'
+             f'<div class="art-image">{art}<button class="image-opener" type="button" aria-haspopup="dialog" '
+-            f'aria-label="看全幅 · {quoted(record["name"])}" hidden><span aria-hidden="true"></span></button></div>'
++            f'aria-label="看原图 · {quoted(record["name"])}" hidden><span aria-hidden="true"></span></button></div>'
+             f'<figcaption><span>{caption}</span>{credit}</figcaption></figure>'
+         )
+ 
+@@ -252,9 +251,11 @@ class FieldGuide:
+         return f'<ol class="field-steps" role="list" aria-label="{label}">{"".join(rows)}</ol>' if rows else ""
+ 
+     def stops(self):
++        notes = {"青岛": "红瓦老城与浮山湾", "威海": "海湾散步，留一天给刘公岛", "烟台": "看老街、岸线和蓬莱阁"}
+         return join(
+             f'<a href="#{self.day_id(first)}"><strong>{name}</strong>'
+-            f'<span class="trip-meta"><span>第 {first}–{last} 天</span><span>{area} · {nights} 晚</span></span></a>'
++            f'<span class="trip-meta"><span>第 {first}–{last} 天</span><span>{area} · {nights} 晚</span></span>'
++            f'<span class="trip-note">{notes[name]}</span></a>'
+             for name, area, nights, first, last, _, _ in CITIES
+         )
+ 
+@@ -439,9 +440,11 @@ class FieldGuide:
+         title = quoted(art["name"])
+         src = self.asset_url(self.thumbnail(self.art_path(art.get("thumb", art["file"]))))
+         return (
+-            f'<figure class="day-illustration"><a href="{place_url(place_id)}" class="day-illustration-link">'
++            f'<figure class="day-illustration"><div class="art-image">'
+             f'<img src="{src}" alt="{quoted(art["alt"])}" loading="lazy" decoding="async" fetchpriority="low">'
+-            f'<span>{title}<span aria-hidden="true">↗</span></span></a></figure>'
++            f'<button class="image-opener" type="button" aria-haspopup="dialog" data-art-open="{art_key}" '
++            f'aria-label="看原图 · {title}" hidden><span aria-hidden="true"></span></button></div>'
++            f'<figcaption><a href="{place_url(place_id)}" class="text-action">{title} · 查地点</a></figcaption></figure>'
+         )
+ 
+     def day_options(self, number):
+@@ -484,7 +487,7 @@ class FieldGuide:
+             day = self.day_numbers[item]
+             day_label = f"第 {day} 天" + (f" · {district}" if district else "")
+             source = FOOD_EVIDENCE.get(art)
+-            credit = citation(source[1], source[0]) if source else ""
++            credit = f'<small class="image-source">{quoted(source[0])}</small>' if source else ""
+             if place:
+                 where = link(place_url(place), "查附近用餐" if place in MEAL_AREAS else "查用餐地点")
+             else:
+@@ -834,14 +837,11 @@ class FieldGuide:
+     def source_list(self):
+         credits = []
+         for art in self.art.values():
+-            raw = link(art["reference"], art["credit"], "text-action", ' target="_blank" rel="noopener noreferrer"')
+-            license_link = link(art["license"], "参考图许可", "source-link") if art.get("license") else ""
+-            credits.append(f'<li><b>{quoted(art["name"])}</b> {raw} {license_link}</li>')
+-        rock_credit = link("https://www.pexels.com/photo/rocks-on-sea-shore-17538315/", "lee starry · Pexels", "text-action",
+-                           ' target="_blank" rel="noopener noreferrer"')
+-        credits.append(f'<li><b>海岸装饰</b> 威海岩岸 {rock_credit} · 回澜阁参考栈桥封面实拍。</li>')
++            license_note = f'<small>参考图许可 · {quoted(art["license"])}</small>' if art.get("license") else ""
++            credits.append(f'<li><b>{quoted(art["name"])}</b> {quoted(art["credit"])} {license_note}</li>')
++        credits.append('<li><b>海岸装饰</b> 威海岩岸 · lee starry，Pexels。回澜阁参考栈桥封面实拍。</li>')
+         verified = join(
+-            f'<li id="source-{key}"><a href="{quoted(entry["url"])}" target="_blank" rel="noopener noreferrer">{quoted(entry["title"])}</a>'
++            f'<li id="source-{key}"><strong>{quoted(entry["title"])}</strong>'
+             f'{paragraph(entry.get("note", ""))}</li>'
+             for key, entry in self.sources.items()
+         )
+@@ -861,10 +861,10 @@ class FieldGuide:
+         ornaments = self.asset_url(self.folder / "art" / "marginalia.webp")
+         styles = f':root{{--motifs: url("{texture}");--ornaments: url("{ornaments}")}}\n' + "\n".join(
+             (self.folder / name).read_text(encoding="utf-8")
+-            for name in ("style.css", "atlas.css", "gallery.css", "directory.css", "steps.css", "phone.css")
++            for name in ("style.css", "atlas.css", "gallery.css", "directory.css", "steps.css", "phone.css", "editorial.css", "reading.css")
+         )
+         script = "\n".join(
+-            (self.folder / name).read_text(encoding="utf-8") for name in ("app.js", "atlas.js")
++            (self.folder / name).read_text(encoding="utf-8") for name in ("reading.js", "app.js", "atlas.js")
+         )
+         if "</style" in styles.lower() or "</script" in script.lower():
+             raise ValueError("内嵌样式与脚本应为完整源文件")
+diff --git a/source/folio/steps.css b/source/folio/steps.css
+index 5ec90af..b5f2728 100644
+--- a/source/folio/steps.css
++++ b/source/folio/steps.css
+@@ -99,8 +99,8 @@
+   .return-choice-list { grid-template-columns: 1fr; }
+   .return-choice-list > li + li { border-top: 1px solid var(--rule); }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) .detail-toggle::before {
++@media screen {
++  .detail-toggle::before {
+     transition: background-size 135ms var(--ease), transform 135ms var(--ease);
+   }
+ }
+diff --git a/source/folio/style.css b/source/folio/style.css
+index b9b3e96..39742f0 100644
+--- a/source/folio/style.css
++++ b/source/folio/style.css
+@@ -944,17 +944,17 @@ select { appearance: none; padding-inline-end: 1.52rem; text-overflow: ellipsis;
+   .departure-form { grid-template-columns: 1fr; }
+   #departure-result:not(:empty) { grid-template-columns: 1fr; }
+ }
+-@media (prefers-reduced-motion: no-preference) {
+-  :root:not([data-motion="reduced"]) .scenery > img { transition: opacity 440ms var(--ease); }
+-  :root:not([data-motion="reduced"]) :is(.button,.chip,.text-action,.cover-link,.nav a,.day-nav a) {
++@media screen {
++  .scenery > img { transition: opacity 440ms var(--ease); }
++  :is(.button,.chip,.text-action,.cover-link,.nav a,.day-nav a) {
+     transition: color 155ms var(--ease), background-color 155ms var(--ease);
+   }
+-  :root:not([data-motion="reduced"]) :is(.button.primary,.text-action,.cover-link)::after {
++  :is(.button.primary,.text-action,.cover-link)::after {
+     transition: translate 155ms var(--ease);
+   }
+-  :root:not([data-motion="reduced"]) .nav a .motif,
+-  :root:not([data-motion="reduced"]) .day-dot { transition: transform 165ms var(--ease); }
+-  :root:not([data-motion="reduced"]) :is(.sheet,.activity,.fallback,.place-note,.planner-buffers) > summary::after {
++  .nav a .motif,
++  .day-dot { transition: transform 165ms var(--ease); }
++  :is(.sheet,.activity,.fallback,.place-note,.planner-buffers) > summary::after {
+     transition: background-size 135ms var(--ease), background-color 135ms var(--ease), transform 135ms var(--ease);
+   }
+   @keyframes plate-arrival { from { opacity: .62; } to { opacity: 1; } }
