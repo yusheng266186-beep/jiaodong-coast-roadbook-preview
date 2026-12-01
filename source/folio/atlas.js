@@ -7,71 +7,86 @@
   const pins = new Map(Array.from(board.querySelectorAll("[data-stop]"), (pin) => [pin.dataset.stop, pin]));
   const legs = [["qingdao","weihai"],["weihai","yantai"],["yantai","penglai"]];
 
+  const relief = board.querySelector(".coast-relief");
+  let mapFrame;
+  function refreshMap() {
+    if (!mapFrame) mapFrame = requestAnimationFrame(drawMap);
+  }
+
   function drawMap() {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    mapFrame = null;
+    const width = board.clientWidth;
+    const height = board.clientHeight;
     if (!ctx || !width || !height) return;
     const ratio = Math.min(2, devicePixelRatio || 1);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const targetWidth = Math.round(width * ratio);
+    const targetHeight = Math.round(height * ratio);
+    if (canvas.width !== targetWidth) canvas.width = targetWidth;
+    if (canvas.height !== targetHeight) canvas.height = targetHeight;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-    const project = ([lon, lat]) => [(lon - west) / (east - west) * width, (north - lat) / (north - south) * height];
-    const sea = ctx.createLinearGradient(0, 0, width, height);
-    sea.addColorStop(0, "#e6eee2");
-    sea.addColorStop(.65, "#b3cfca");
-    sea.addColorStop(1, "#8db4b4");
+    const project = ([lon,lat]) => [(lon-west)/(east-west)*width,(north-lat)/(north-south)*height];
+
+    const sea = ctx.createLinearGradient(0,0,width,height);
+    sea.addColorStop(0,"#e1eee4");
+    sea.addColorStop(.51,"#b8d6d0");
+    sea.addColorStop(1,"#83afae");
     ctx.fillStyle = sea;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0,0,width,height);
 
-    ctx.beginPath();
+    const outline = new Path2D();
     for (const ring of coast) {
-      ctx.moveTo(...project(ring[0]));
-      for (const point of ring.slice(1)) ctx.lineTo(...project(point));
-      ctx.closePath();
+      outline.moveTo(...project(ring[0]));
+      for (const point of ring.slice(1)) outline.lineTo(...project(point));
+      outline.closePath();
     }
-    const land = ctx.createLinearGradient(width*.18,0,width*.82,height);
-    land.addColorStop(0,"#f3e7cf");
-    land.addColorStop(.52,"#eddec1");
-    land.addColorStop(1,"#dcd3b1");
-    ctx.fillStyle = land;
-    ctx.fill("evenodd");
-    ctx.strokeStyle = "#678f82";
-    ctx.lineWidth = .85;
-    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#e6efe057";
+    ctx.lineWidth = 7;
+    ctx.stroke(outline);
+    ctx.strokeStyle = "#d9e9dcbb";
+    ctx.lineWidth = 3;
+    ctx.stroke(outline);
 
-    ctx.beginPath();
-    for (let lon = Math.ceil(west); lon < east; lon++) {
-      ctx.moveTo(...project([lon, north]));
-      ctx.lineTo(...project([lon, south]));
-    }
-    for (let lat = Math.ceil(south); lat < north; lat++) {
-      ctx.moveTo(...project([west, lat]));
-      ctx.lineTo(...project([east, lat]));
-    }
-    ctx.lineWidth = .55;
-    ctx.strokeStyle = "#456b5c24";
-    ctx.stroke();
+    ctx.save();
+    ctx.clip(outline,"evenodd");
+    ctx.fillStyle = "#ede2c2";
+    ctx.fillRect(0,0,width,height);
+    if (relief.naturalWidth > 0) ctx.drawImage(relief,0,0,width,height);
+    ctx.restore();
+    ctx.strokeStyle = "#647c6b";
+    ctx.lineWidth = .85;
+    ctx.stroke(outline);
 
     const active = board.querySelector("[aria-current]")?.dataset.stop;
-    const pinPoint = (key) => [pins.get(key).dataset.x / 100 * width, pins.get(key).dataset.y / 100 * height];
+    const pinPoint = key => [Number(pins.get(key).dataset.x)/100*width,Number(pins.get(key).dataset.y)/100*height];
     ctx.lineCap = "round";
-    for (const [from, to] of legs) {
+    for (const [from,to] of legs) {
       const emphasized = active === to || active === "qingdao" && from === "qingdao";
       ctx.beginPath();
       ctx.moveTo(...pinPoint(from));
       ctx.lineTo(...pinPoint(to));
-      ctx.setLineDash(to === "penglai" ? [2, 4] : [5, 4]);
-      ctx.strokeStyle = emphasized ? "#a4412e" : "#46695c";
-      ctx.lineWidth = emphasized ? 2.4 : 1.25;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#fbf1dcdf";
+      ctx.lineWidth = emphasized ? 5 : 3;
+      ctx.stroke();
+      ctx.setLineDash(to === "penglai" ? [1,4] : [6,3.4]);
+      ctx.strokeStyle = emphasized ? "#99543b" : "#506c5e";
+      ctx.lineWidth = emphasized ? 2.3 : 1.35;
       ctx.stroke();
     }
+    ctx.setLineDash([]);
   }
 
   if (ctx) {
-    drawMap();
-    new MutationObserver(drawMap).observe(atlas, {attributeFilter:["data-active-day"]});
-    if ("ResizeObserver" in window) new ResizeObserver(drawMap).observe(board);
-    else window.addEventListener("resize", drawMap);
+    refreshMap();
+    relief.addEventListener("load",refreshMap);
+    document.getElementById("route-summary").addEventListener("toggle",event => {
+      if (event.currentTarget.open) relief.loading = "eager";
+      refreshMap();
+    });
+    new MutationObserver(refreshMap).observe(atlas,{attributeFilter:["data-active-day"]});
+    if ("ResizeObserver" in window) new ResizeObserver(refreshMap).observe(board);
+    else window.addEventListener("resize",refreshMap);
   }
 
   for (const clock of document.querySelectorAll("[data-clock]")) {

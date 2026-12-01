@@ -17,8 +17,8 @@
   --mast-min-height: 63px;
   --mast-height: calc(var(--mast-min-height) + 1px);
   --day-rail-height: 78px;
-  --reading: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --display: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", STSong, SimSun, serif;
+  --display: "Coast Song", "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", STSong, SimSun, Georgia, serif;
+  --reading: var(--display);
   --ease: cubic-bezier(.22, .68, .23, 1);
 }
 * { box-sizing: border-box; }
@@ -345,7 +345,6 @@ main [id] { scroll-margin-block-start: calc(var(--mast-height) + 19px); }
 }
 .trip-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: .14rem .53rem; font-size: .84rem; color: var(--muted); }
 .trip-rail a:is(:hover,[aria-current]) strong { color: var(--clay-dark); }
-.trip-rail a:is(:hover,[aria-current])::before { background: var(--clay); }
 
 .chapter {
   --chapter-paper: #fdf9ee;

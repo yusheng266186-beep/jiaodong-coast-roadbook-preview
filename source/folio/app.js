@@ -54,14 +54,15 @@
   const placeFilters = Array.from(document.querySelectorAll("[data-place-filter]"));
   const views = new Map(Array.from(document.querySelectorAll("[data-guide-view]"), view => [view.dataset.guideView, view]));
   const sceneryStops = new Map([...views].map(([id, view]) => [id, [...view.querySelectorAll("[data-scenery]")]]));
-  const coastScenery = sceneryStage(document.getElementById("coast-scenery"));
+  const coastStage = document.getElementById("coast-scenery");
+  const coastScenery = sceneryStage(coastStage);
   const placeScenery = sceneryStage(document.getElementById("place-scenery"));
   const navLinks = Array.from(document.querySelectorAll("[data-guide-tab]"));
   const returnAnchor = `field-${route.id}--event-${route.return_item_id}`;
   const scheduleID = (number) => `route-${route.id}--day-${number}`;
   const routeBack = document.getElementById("route-back");
-  const sectionNames = {home:"封面", routes:"行程", places:"地点", scenes:"沿途四景", food:"食单", "travel-tools":"行前准备", [returnAnchor]:"返程"};
-  const dockTones = {home:"water",routes:"brick",places:"pine",scenes:"pine",food:"sand","travel-tools":"pine",[returnAnchor]:"night"};
+  const sectionNames = {home:"封面", routes:"行程", places:"地点", scenes:"沿途四景", food:"食单", "travel-tools":"行前准备", [returnAnchor]:"返程", ending:"海岸手记"};
+  const dockTones = {home:"water",routes:"brick",places:"pine",scenes:"pine",food:"sand","travel-tools":"pine",[returnAnchor]:"night", ending:"night"};
 
   const lookupAnchor = "place-lookup";
   const entryFocus = new Map();
@@ -207,10 +208,19 @@
     return photo.src || artImages.get(photo.art)?.src;
   }
 
+  function placePhotos(id) {
+    return (media.places[id] || []).map(key=>media.photos[key]).filter(photoSource);
+  }
+
+  function openPlacePhotos(photos,index,opener) {
+    const images = photos.map(photo=>({src:photoSource(photo),title:photo.caption,alt:photo.caption,credit:photo.credit}));
+    window.dispatchEvent(new CustomEvent("roadbook:open-images",{detail:{photos:images,index,opener}}));
+  }
+
   function sceneryStage(stage) {
     const layers = Array.from(stage.children);
     let front = 0;
-    let scene;
+    let scene,frontName;
     let request = 0;
     return async (name, getSource) => {
       if (name === scene) return;
@@ -218,6 +228,7 @@
       const revision = ++request;
       const source = getSource?.();
       if (!source) {
+        frontName = undefined;
         delete stage.dataset.scene;
         for (const layer of layers) {
           layer.removeAttribute("data-visible");
@@ -225,6 +236,7 @@
         }
         return;
       }
+      if (name === frontName) return;
       const incoming = 1 - front;
       const image = layers[incoming];
       image.src = source;
@@ -236,6 +248,7 @@
       layers[front].removeAttribute("data-visible");
       image.setAttribute("data-visible", "");
       stage.dataset.scene = name;
+      frontName = name;
       front = incoming;
     };
   }
@@ -268,7 +281,7 @@
     placeViewer.dataset.kind = card.closest(".place-entry").dataset.kind;
     placeViewerTitle.textContent = card.querySelector("h4").textContent;
     placeViewerInfo.replaceChildren(card.querySelector(".place-facts").cloneNode(true));
-    gallery = (media.places[id] || []).map(key => media.photos[key]).filter(photoSource);
+    gallery = placePhotos(id);
     placeViewerPicture.hidden = gallery.length === 0;
     photoControls.hidden = gallery.length < 2;
     filmstrip.replaceChildren(...gallery.map((photo, index) => {
@@ -346,6 +359,7 @@
     for (const [name, view] of views) {
       if (view.getBoundingClientRect().top <= line) section = name;
     }
+    if (scrollY + innerHeight >= root.scrollHeight - 20 && scrollY > 0) section = "ending";
     if (activeView !== section) {
       activeView = section;
       readingLocation.textContent = section === "home" ? "" : sectionNames[section];
@@ -360,7 +374,7 @@
       return;
     }
     const dayLine = section === "routes" ? line + dayRail.offsetHeight : line;
-    const scene = sceneryStops.get(section).findLast(stop => stop.getBoundingClientRect().top <= dayLine);
+    const scene = sceneryStops.get(section).findLast(stop => stop.getClientRects().length && stop.getBoundingClientRect().top <= dayLine);
     const atlas = section === "routes" && atlasDetails.open ? routeAtlas.getBoundingClientRect() : null;
     const mapArt = atlas && atlas.bottom > dayLine && atlas.top < innerHeight * .7
       ? atlasPages[Number(routeAtlas.dataset.activeDay) - 1].querySelector("figure[data-art]").dataset.art
@@ -415,7 +429,10 @@
     scrollFrame = requestAnimationFrame(() => {
       if (y !== undefined) window.scrollTo({top:y, behavior:"instant"});
       else if (target?.id === "top") window.scrollTo({top:0, behavior:"instant"});
-      else target?.scrollIntoView({block:"start", behavior:"instant"});
+      else if (target) {
+        const distance = Math.abs(target.getBoundingClientRect().top-mast.getBoundingClientRect().bottom);
+        target.scrollIntoView({block:"start",behavior:distance < innerHeight*.65 ? "smooth" : "instant"});
+      }
       const node = focus || (target?.tagName === "DETAILS" ? target.firstElementChild : target?.querySelector(":scope > header h2") || target);
       if (node?.isConnected && node.getClientRects().length) {
         if (!node.matches("a,button,input,summary,[tabindex]")) node.tabIndex = -1;
@@ -496,6 +513,10 @@
     if (!target) return false;
     if (control.matches(".coast-pin") && target.dataset.atlasDay) {
       setMapDay(Number(target.dataset.atlasDay));
+      const frame = target.closest(".atlas-preview");
+      if (frame.getBoundingClientRect().top > innerHeight - 135) {
+        frame.scrollIntoView({block:"start",behavior:"smooth"});
+      }
       return true;
     }
     const opensPlace = canViewPlace && target.matches(".place-card");
@@ -634,6 +655,9 @@
     bars.observe(dayRail);
   }
   setMapDay(1);
+  routeAtlas.addEventListener("roadbook:restore-map",event => setMapDay(event.detail));
+  const plannerDisclosure = document.querySelector(".return-planner");
+  if (matchMedia("(min-width:980px) and (min-height:560px)").matches) plannerDisclosure.open = true;
   atlasDetails.addEventListener("toggle", scheduleReading);
   for (const button of atlasSteps) {
     button.addEventListener("click", () => setMapDay(Number(routeAtlas.dataset.activeDay) + Number(button.dataset.atlasStep)));
@@ -649,6 +673,35 @@
     const control = event.target.closest(canViewPlace ? 'a[href^="#"], [data-place-link]' : 'a[href^="#"]');
     if (control && follow(control)) event.preventDefault();
   });
+
+  const openingSections = ".route-summary,.place-lookup,.menu-extra,.day-notes,.return-planner,.return-options";
+  const detailAnimations = new WeakMap();
+  for (const section of document.querySelectorAll(openingSections)) {
+    const summary = section.firstElementChild;
+    summary.addEventListener("click",event => {
+      if (event.defaultPrevented || !section.animate || event.target.closest("button,a")) return;
+      event.preventDefault();
+      const prior = detailAnimations.get(section);
+      const start = section.getBoundingClientRect().height;
+      const opening = prior ? !prior.opening : !section.open;
+      prior?.animation.cancel();
+      section.open = true;
+      const box = getComputedStyle(section);
+      const padding = ["paddingTop","paddingBottom","borderTopWidth","borderBottomWidth"]
+        .reduce((total,name) => total+(parseFloat(box[name]) || 0),0);
+      const height = opening ? section.getBoundingClientRect().height : summary.offsetHeight+padding;
+      section.setAttribute("data-folding","");
+      const animation = section.animate([{height:start+"px"},{height:height+"px"}],{
+        duration:opening ? 320 : 260,easing:"cubic-bezier(.22,.68,.23,1)"
+      });
+      detailAnimations.set(section,{opening,animation});
+      animation.onfinish = () => {
+        detailAnimations.delete(section);
+        section.open = opening;
+        section.removeAttribute("data-folding");
+      };
+    });
+  }
 
   for (const page of dayPages) {
     const button = page.querySelector("[data-day-expand]");
@@ -708,9 +761,16 @@
   placeFrame.addEventListener("pointercancel", () => { photoGesture = null; });
   placePhotoOpen.addEventListener("click",event => {
     if (event.detail && performance.now() - lastPlaceSwipe < 420) return;
-    const photos = gallery.map(photo => ({src:photoSource(photo),title:photo.caption,alt:photo.caption,credit:photo.credit}));
-    window.dispatchEvent(new CustomEvent("roadbook:open-images",{detail:{photos,index:photoIndex,opener:placePhotoOpen}}));
+    openPlacePhotos(gallery,photoIndex,placePhotoOpen);
   });
+  for (const opener of document.querySelectorAll(".local-photo")) {
+    opener.hidden = false;
+    opener.addEventListener("click",() => {
+      const photos = placePhotos(opener.dataset.photoPlace);
+      const index = Number(opener.dataset.photoIndex);
+      openPlacePhotos(photos,index < 0 ? photos.length + index : index,opener);
+    });
+  }
   placeViewer.addEventListener("cancel", (event) => {
     event.preventDefault();
     dismissPlace();

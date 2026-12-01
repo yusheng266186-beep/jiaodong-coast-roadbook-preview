@@ -40,7 +40,7 @@
         if (!(rule instanceof CSSMediaRule)) continue;
         const normal = rule.media.mediaText;
         const wide = normal.replace(/\((min|max)-width:\s*(\d+)px\)/g,(all,side,limit) => {
-          if (Number(limit) > 720) return all;
+          if (Number(limit) > 730) return all;
           return side === "min" ? "(min-width:0px)" : "(max-width:0px)";
         });
         if (normal !== wide) mediaRules.push({rule,normal,wide});
@@ -64,7 +64,11 @@
         input.dispatchEvent(new Event("input",{bubbles:true}));
         input.dispatchEvent(new Event("change",{bubbles:true}));
       }
-      requestAnimationFrame(() => requestAnimationFrame(() => returnTo(saved.position)));
+      document.getElementById("route-atlas").dispatchEvent(new CustomEvent("roadbook:restore-map",{detail:saved.map}));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById("postcard-stack").dispatchEvent(new CustomEvent("roadbook:restore-postcard",{detail:saved.postcard}));
+        returnTo(saved.position);
+      }));
     }
     const hash = parent.roadbookReadingStart?.hash;
     if (hash) history.replaceState(null,"","about:srcdoc" + hash);
@@ -113,7 +117,9 @@
       id:node.id,value:node.value,checked:node.matches("[type=radio],[type=checkbox]") ? node.checked : null
     }));
     const saved = {position:remember(),hash:location.hash,
-      expanded:[...document.querySelectorAll("main details")].map(node => node.open),fields};
+      expanded:[...document.querySelectorAll("main details")].map(node => node.open),fields,
+      map:Number(document.getElementById("route-atlas").dataset.activeDay) || 1,
+      postcard:Number(document.getElementById("postcard-stack").dataset.postcardIndex) || 0};
     window.roadbookReadingStart = saved;
     shell = document.createElement("div");
     shell.className = "roadbook-reading-shell";
