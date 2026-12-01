@@ -203,7 +203,7 @@ class FieldGuide:
         art = f'<img src="{address}" alt="{quoted(record["alt"])}" {attrs}>'
         credit = f'<span class="image-source" hidden>{quoted(record["credit"])}</span>'
         art_class = "cover-plate" if cover else "art-plate"
-        caption = f'{quoted(record["name"])} · 据实拍生成' if caption_name else "据实拍生成"
+        caption = f'{quoted(record["name"])} · 场景插图' if caption_name else "场景插图"
         return (
             f'<figure class="{art_class}" data-art="{key}" data-art-title="{quoted(record["name"])}">'
             f'<div class="art-image">{art}<button class="image-opener" type="button" aria-haspopup="dialog" '

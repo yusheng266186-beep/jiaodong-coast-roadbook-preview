@@ -248,7 +248,7 @@
     placeScenery(placeViewer.dataset.place + "-" + photoIndex, () => source);
     placeImage.alt = photo.caption;
     photoPosition.textContent = `第 ${photoIndex + 1} 张，共 ${gallery.length} 张`;
-    photoCaption.textContent = photo.caption + " · 据实拍绘制";
+    photoCaption.textContent = photo.caption + " · 场景插图";
     photoCredit.textContent = photo.credit || "地点影像";
     photoSteps[0].disabled = photoIndex === 0;
     photoSteps[1].disabled = photoIndex === gallery.length - 1;
@@ -615,6 +615,16 @@
 
 
   root.classList.add("enhanced");
+  if ("IntersectionObserver" in window) {
+    const arrival = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("reading-arrival");
+        arrival.unobserve(entry.target);
+      }
+    },{rootMargin:"0px 0px -24px 0px"});
+    document.querySelectorAll(".chapter-head,.trip-rail > a,.food-city > header,.footer-end").forEach(node => arrival.observe(node));
+  }
   history.scrollRestoration = "manual";
   routeBack.addEventListener("click", () => history.back());
   measureBars();

@@ -81,6 +81,7 @@ button,a,input,summary { -webkit-tap-highlight-color: transparent; }
   margin:var(--frame-gap);border-radius:var(--round-l);align-items:end;
 }
 .cover-copy {
+  z-index:4;
   padding-block:calc(var(--mast-height) + 1.5rem) clamp(4.6rem,9.8vh,7.2rem);
   pointer-events:none;
 }
@@ -337,4 +338,16 @@ span.image-source::after { content:none; }
 @media(max-width:700px) and (orientation:portrait) {
   .cover-plate img { object-position:38% 50%; }
   .cover .image-opener > span { top:calc(var(--mast-height) + 6px);right:11px;width:1.82rem;height:1.82rem; }
+}
+
+.enhanced .reading-arrival { animation:coastal-enter .44s var(--ease) both; }
+.enhanced details[open] > :is(.sheet-body,.activity-body,.place-lookup-body,.return-choice-list,.route-atlas,.food-copy) {
+  animation:coastal-enter .29s var(--ease) both;
+}
+@keyframes coastal-enter {
+  from { opacity:.66;transform:translateY(5px); }
+  to { opacity:1;transform:none; }
+}
+@media print {
+  .enhanced .reading-arrival,.enhanced details[open] > :is(.sheet-body,.activity-body,.place-lookup-body,.return-choice-list,.route-atlas,.food-copy) { animation:none; }
 }

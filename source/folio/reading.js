@@ -72,6 +72,7 @@
     setMode(true);
     toggle.hidden = false;
     toggle.addEventListener("click",() => parent.roadbookReadingToggle());
+    document.addEventListener("DOMContentLoaded",() => parent.roadbookReadingFrameReady?.(),{once:true});
     return;
   }
 
@@ -125,17 +126,9 @@
       source = source.replace('href="offline.html"','href="' + new URL("offline.html",localFolder).href + '"');
     }
     frame.srcdoc = source;
-    frame.addEventListener("load", () => {
+    window.roadbookReadingFrameReady = () => {
       const api = frame.contentWindow?.roadbookReadingFrame;
-      if (!api) {
-        shell.remove();
-        shell = null;
-        frame = null;
-        active = false;
-        showToggle(false);
-        leaveFullscreen();
-        return;
-      }
+      if (ready || !api) return;
       ready = true;
       template = null;
       api.setMode(active);
@@ -145,7 +138,18 @@
       api.restore(saved);
       frame.contentDocument.querySelector("[data-reading-wide]").focus({preventScroll:true});
       showToggle(active);
-    },{once:true});
+    };
+    frame.addEventListener("load", () => {
+      if (ready) return;
+      window.roadbookReadingFrameReady();
+      if (ready || frame.contentDocument?.URL === "about:blank") return;
+      shell.remove();
+      shell = null;
+      frame = null;
+      active = false;
+      showToggle(false);
+      leaveFullscreen();
+    });
     shell.append(frame);
     document.body.append(shell);
     display();
